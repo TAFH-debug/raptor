@@ -4,6 +4,10 @@ project(raptor LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+if (MSVC)
+    add_compile_options(/Zc:preprocessor)
+endif()
+
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS
     raptor/src/*.cpp
     raptor/src/*.c

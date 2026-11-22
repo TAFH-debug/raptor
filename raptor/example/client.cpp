@@ -11,8 +11,24 @@ public:
     int x;
     int y;
     float z;
+    int a;
+    int b;
+    int c;
+    int d;
+    int f;
+    int e;
+    int g;
+    int h;
+    int i;
+    int j;
+    int k;
+    int l;
+    int m;
+    int n;
+    int o;
+    int p;
 
-    RAPTOR_CLASS(x, y, z)
+    RAPTOR_CLASS(x, y, z, a, b, c, d, e, f, g, h, i, j, k, l, m);
 };
 
 class A : public Serializable {
