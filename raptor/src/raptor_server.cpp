@@ -1,6 +1,6 @@
 #include <network_io.h>
 #include <log.h>
-
+#include <raptor_server.h>
 namespace raptor {
 
 RaptorServer::RaptorServer(asio::io_context& io, ConnectHandler on_connect, unsigned short port)

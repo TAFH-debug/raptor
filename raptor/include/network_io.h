@@ -1,13 +1,19 @@
 #pragma once
 
+#include <array>
 #include <chrono>
 #include <concepts>
 #include <cstdint>
 #include <system_error>
 #include <type_traits>
+#include <algorithm>
+#include <sstream>
+#include <stdexcept>
+#include <string>
 
 #include <serializable.h>
 #include <binary_io.h>
+#include <message.h>
 
 namespace raptor {
 
@@ -33,12 +39,12 @@ namespace raptor {
 
     constexpr std::size_t MAX_REASON = 1024;
 
-    void encode_len(std::uint32_t len, char* buf) {
+    inline void encode_len(std::uint32_t len, char* buf) {
         for (std::size_t i = 0; i < kLenWidth; ++i)
             buf[i] = static_cast<char>((len >> (8 * i)) & 0xFF);
     }
 
-    std::uint32_t decode_len(const unsigned char* buf) {
+    inline std::uint32_t decode_len(const unsigned char* buf) {
         std::uint32_t len = 0;
         for (std::size_t i = 0; i < kLenWidth; ++i)
             len |= std::uint32_t{buf[i]} << (8 * i);
@@ -62,7 +68,7 @@ namespace raptor {
         return frame;
     }
 
-    std::string make_failure(std::uint32_t id, RpcError code, std::string reason) {
+    inline std::string make_failure(std::uint32_t id, RpcError code, std::string reason) {
         if (reason.size() > MAX_REASON) reason.resize(MAX_REASON);
         std::replace(reason.begin(), reason.end(), '\0', ' ');
         return make_frame({}, MessageType::FAILURE, id, [&](std::ostream& os) {
@@ -84,7 +90,7 @@ namespace raptor {
         }
     };
 
-    const std::error_category& rpc_category() {
+    inline const std::error_category& rpc_category() {
         static const RpcCategory category;
         return category;
     }

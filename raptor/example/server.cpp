@@ -1,6 +1,4 @@
-#include <macro_serialize.h>
-#include <network_io.h>
-#include <log.h>
+#include <raptor.h>
 
 class Vector : public raptor::Serializable {
 public:

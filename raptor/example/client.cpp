@@ -1,8 +1,4 @@
-#include <macro_serialize.h>
-#include <network_io.h>
-#include <raptor_client.h>
-#include <log.h>
-
+#include <raptor.h>
 #include <memory>
 
 using namespace raptor;

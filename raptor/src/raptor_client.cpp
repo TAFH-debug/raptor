@@ -1,4 +1,5 @@
 #include <network_io.h>
+#include <raptor_client.h>
 
 namespace raptor {
 
