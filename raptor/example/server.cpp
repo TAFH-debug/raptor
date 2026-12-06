@@ -40,7 +40,7 @@ B some_rpc_func(A a) {
 int main() {
     asio::io_context io;
 
-    raptor::RaptorServer server(io, [](Connection::pointer conn) {
+    raptor::RaptorServer server(io, [](RaptorConnection::pointer conn) {
         conn->register_handler<A>("some_rpc_func", some_rpc_func);
 
         conn->send_message("welcome", MessageType::EVENT, A{});

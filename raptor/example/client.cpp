@@ -1,5 +1,6 @@
 #include <macro_serialize.h>
 #include <network_io.h>
+#include <raptor_client.h>
 #include <log.h>
 
 #include <memory>
@@ -11,24 +12,8 @@ public:
     int x;
     int y;
     float z;
-    int a;
-    int b;
-    int c;
-    int d;
-    int f;
-    int e;
-    int g;
-    int h;
-    int i;
-    int j;
-    int k;
-    int l;
-    int m;
-    int n;
-    int o;
-    int p;
 
-    RAPTOR_CLASS(x, y, z, a, b, c, d, e, f, g, h, i, j, k, l, m);
+    RAPTOR_CLASS(x, y, z);
 };
 
 class A : public Serializable {
@@ -57,7 +42,7 @@ int main() {
     a.vec.y = 300;
     a.vec.z = 20.51f;
 
-    client.connect("localhost", [a](std::error_code ec, Connection::pointer conn) {
+    client.connect("localhost", [a](std::error_code ec, RaptorConnection::pointer conn) {
         if (ec) {
             raptor::log::error("connect failed: {}", ec.message());
             return;

@@ -33,7 +33,6 @@ namespace raptor::log {
 
 namespace {
 
-// How a stream renders color.
 enum class Backend { None, Ansi, WinAttr };
 
 constexpr const char* LEVEL_NAME[] = {"TRACE", "DEBUG", "INFO ", "WARN ", "ERROR", "FATAL"};

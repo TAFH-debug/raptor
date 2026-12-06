@@ -32,7 +32,6 @@ void write_string(std::ostream& st, const std::string& s) {
 
 std::string read_string(std::istream& st) {
     std::string s;
-    // eof means the stream ended before the terminator was found.
     if (!std::getline(st, s, '\0') || st.eof())
         throw std::runtime_error(std::string("RaptorError: unterminated string"));
     return s;

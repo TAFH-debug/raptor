@@ -9,7 +9,7 @@ void RaptorClient::connect(const std::string& host, unsigned short port, Connect
         [this, handler = std::move(handler)](std::error_code ec, tcp::resolver::results_type endpoints) mutable {
             if (ec) return handler(ec, nullptr);
 
-            auto connection = Connection::create(io_);
+            auto connection = RaptorConnection::create(io_);
             asio::async_connect(connection->socket(), endpoints,
                 [connection, handler = std::move(handler)](std::error_code ec, const tcp::endpoint&) mutable {
                     if (ec) return handler(ec, nullptr);

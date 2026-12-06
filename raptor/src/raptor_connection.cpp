@@ -1,97 +1,32 @@
-#include <network_io.h>
-#include <log.h>
-
 #include <algorithm>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
 
+#include <log.h>
+#include <raptor_connection.h>
+
 namespace raptor {
 
-namespace {
+RaptorConnection::RaptorConnection(asio::io_context& io) : socket_(asio::make_strand(io)) {}
 
-constexpr std::array<unsigned char, 3> RAPTOR_HEADER = {0x23, 0x41, 0x32};
-constexpr std::array<unsigned char, 3> RAPTOR_VERSION = {0x00, 0x00, 0x01};
-
-constexpr std::size_t MAX_REASON = 1024;
-
-void encode_len(std::uint32_t len, char* buf) {
-    for (std::size_t i = 0; i < kLenWidth; ++i)
-        buf[i] = static_cast<char>((len >> (8 * i)) & 0xFF);
+RaptorConnection::pointer RaptorConnection::create(asio::io_context& io) {
+    return pointer(new RaptorConnection(io));
 }
 
-std::uint32_t decode_len(const unsigned char* buf) {
-    std::uint32_t len = 0;
-    for (std::size_t i = 0; i < kLenWidth; ++i)
-        len |= std::uint32_t{buf[i]} << (8 * i);
-    return len;
-}
-
-template <class WriteBody>
-std::string make_frame(const std::string& route, MessageType type, std::uint32_t id, WriteBody&& write_body) {
-    std::ostringstream os;
-    os.write("\0\0\0\0", kLenWidth);
-    write_string(os, route);
-    write_int<std::uint8_t>(os, type);
-    write_int<std::uint32_t>(os, id);
-    write_body(os);
-
-    std::string frame = std::move(os).str();
-    const std::size_t payload_size = frame.size() - kLenWidth;
-    if (payload_size > MAX_MESSAGE_SIZE)
-        throw std::runtime_error("RaptorError: message too large");
-    encode_len(static_cast<std::uint32_t>(payload_size), frame.data());
-    return frame;
-}
-
-std::string make_failure(std::uint32_t id, RpcError code, std::string reason) {
-    if (reason.size() > MAX_REASON) reason.resize(MAX_REASON);
-    std::replace(reason.begin(), reason.end(), '\0', ' ');
-    return make_frame({}, MessageType::FAILURE, id, [&](std::ostream& os) {
-        write_int<std::uint8_t>(os, static_cast<std::uint8_t>(code));
-        write_string(os, reason);
-    });
-}
-
-class RpcCategory final : public std::error_category {
-public:
-    const char* name() const noexcept override { return "raptor.rpc"; }
-
-    std::string message(int ev) const override {
-        switch (static_cast<RpcError>(ev)) {
-            case RpcError::UnknownRoute: return "no handler for this route";
-            case RpcError::HandlerFailed: return "remote handler failed";
-        }
-        return "unknown rpc error";
-    }
-};
-
-} // namespace
-
-const std::error_category& rpc_category() {
-    static const RpcCategory category;
-    return category;
-}
-
-Connection::Connection(asio::io_context& io) : socket_(asio::make_strand(io)) {}
-
-Connection::pointer Connection::create(asio::io_context& io) {
-    return pointer(new Connection(io));
-}
-
-std::string Connection::encode_frame(const std::string& route, MessageType type, std::uint32_t id,
+std::string RaptorConnection::encode_frame(const std::string& route, MessageType type, std::uint32_t id,
                                      const Serializable& body) {
     return make_frame(route, type, id, [&](std::ostream& os) { body.write_binary(os); });
 }
 
-std::uint32_t Connection::next_request_id() {
+std::uint32_t RaptorConnection::next_request_id() {
     std::uint32_t id = next_id_.fetch_add(1, std::memory_order_relaxed);
-    if (id == 0) id = next_id_.fetch_add(1, std::memory_order_relaxed); // 0 = "no reply expected"
+    if (id == 0) id = next_id_.fetch_add(1, std::memory_order_relaxed);
     return id;
 }
 
 
-void Connection::send_message(std::string route, MessageType type, const Serializable& data, Handler handler) {
+void RaptorConnection::send_message(std::string route, MessageType type, const Serializable& data, Handler handler) {
     if (type != MessageType::EVENT && type != MessageType::TEXT)
         throw std::invalid_argument("RaptorError: send_message sends EVENT/TEXT only, use invoke() for requests");
 
@@ -103,7 +38,7 @@ void Connection::send_message(std::string route, MessageType type, const Seriali
         });
 }
 
-void Connection::start_request(std::uint32_t id, std::string route, Completion complete,
+void RaptorConnection::start_request(std::uint32_t id, std::string route, Completion complete,
                                std::chrono::milliseconds timeout, std::string frame) {
     asio::post(socket_.get_executor(),
         [self = shared_from_this(), id, route = std::move(route), complete = std::move(complete),
@@ -123,7 +58,7 @@ void Connection::start_request(std::uint32_t id, std::string route, Completion c
         });
 }
 
-void Connection::queue_frame(Outgoing out) {
+void RaptorConnection::queue_frame(Outgoing out) {
     if (closed_) {
         if (out.handler) out.handler(asio::error::not_connected);
         return;
@@ -133,7 +68,7 @@ void Connection::queue_frame(Outgoing out) {
     if (idle) do_write();
 }
 
-void Connection::do_write() {
+void RaptorConnection::do_write() {
     asio::async_write(socket_, asio::buffer(write_queue_.front().frame),
         [self = shared_from_this()](std::error_code ec, std::size_t) {
             Outgoing done = std::move(self->write_queue_.front());
@@ -154,25 +89,25 @@ void Connection::do_write() {
 }
 
 
-void Connection::add_handler(std::string route, RequestFn fn) {
+void RaptorConnection::add_handler(std::string route, RequestFn fn) {
     asio::post(socket_.get_executor(),
         [self = shared_from_this(), route = std::move(route), fn = std::move(fn)]() mutable {
             if (!self->closed_) self->handlers_[std::move(route)] = std::move(fn);
         });
 }
 
-void Connection::add_event(std::string route, EventFn fn) {
+void RaptorConnection::add_event(std::string route, EventFn fn) {
     asio::post(socket_.get_executor(),
         [self = shared_from_this(), route = std::move(route), fn = std::move(fn)]() mutable {
             if (!self->closed_) self->events_[std::move(route)] = std::move(fn);
         });
 }
 
-void Connection::start() {
+void RaptorConnection::start() {
     do_read_length();
 }
 
-void Connection::do_read_length() {
+void RaptorConnection::do_read_length() {
     asio::async_read(socket_, asio::buffer(len_buf_),
         [self = shared_from_this()](std::error_code ec, std::size_t) {
             if (ec) return self->teardown(ec);
@@ -190,7 +125,7 @@ void Connection::do_read_length() {
         });
 }
 
-void Connection::do_read_body() {
+void RaptorConnection::do_read_body() {
     asio::async_read(socket_, asio::buffer(read_buf_),
         [self = shared_from_this()](std::error_code ec, std::size_t) {
             if (ec) return self->teardown(ec);
@@ -214,7 +149,7 @@ void Connection::do_read_body() {
         });
 }
 
-void Connection::dispatch(const Message& msg, std::istream& body) {
+void RaptorConnection::dispatch(const Message& msg, std::istream& body) {
     switch (msg.type) {
         case MessageType::RESPONSE:
             finish_request(msg.id, {}, &body);
@@ -272,7 +207,7 @@ void Connection::dispatch(const Message& msg, std::istream& body) {
     }
 }
 
-void Connection::finish_request(std::uint32_t id, std::error_code ec, std::istream* body) {
+void RaptorConnection::finish_request(std::uint32_t id, std::error_code ec, std::istream* body) {
     auto it = pending_.find(id);
     if (it == pending_.end()) return;
 
@@ -282,7 +217,7 @@ void Connection::finish_request(std::uint32_t id, std::error_code ec, std::istre
 }
 
 
-void Connection::accept_handshake(Handler handler) {
+void RaptorConnection::accept_handshake(Handler handler) {
     asio::async_read(socket_, asio::buffer(handshake_buf_),
         [self = shared_from_this(), handler = std::move(handler)](std::error_code ec, std::size_t) {
             if (ec) return handler(ec);
@@ -297,7 +232,7 @@ void Connection::accept_handshake(Handler handler) {
         });
 }
 
-void Connection::send_handshake(Handler handler) {
+void RaptorConnection::send_handshake(Handler handler) {
     static constexpr std::array<unsigned char, 6> hello = {
         RAPTOR_HEADER[0], RAPTOR_HEADER[1], RAPTOR_HEADER[2],
         RAPTOR_VERSION[0], RAPTOR_VERSION[1], RAPTOR_VERSION[2],
@@ -308,13 +243,13 @@ void Connection::send_handshake(Handler handler) {
         });
 }
 
-void Connection::close() {
+void RaptorConnection::close() {
     asio::post(socket_.get_executor(), [self = shared_from_this()] {
         self->teardown(asio::error::operation_aborted);
     });
 }
 
-void Connection::teardown(std::error_code ec) {
+void RaptorConnection::teardown(std::error_code ec) {
     if (closed_) return;
     closed_ = true;
 

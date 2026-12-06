@@ -9,13 +9,13 @@ RaptorServer::RaptorServer(asio::io_context& io, ConnectHandler on_connect, unsi
 }
 
 void RaptorServer::start_accept() {
-    Connection::pointer connection = Connection::create(io_);
+    RaptorConnection::pointer connection = RaptorConnection::create(io_);
 
     acceptor_.async_accept(connection->socket(),
         [this, connection](const std::error_code& error) { handle_accept(connection, error); });
 }
 
-void RaptorServer::handle_accept(Connection::pointer connection, const std::error_code& error) {
+void RaptorServer::handle_accept(RaptorConnection::pointer connection, const std::error_code& error) {
     if (error == asio::error::operation_aborted) return;
 
     if (error) {
